@@ -113,9 +113,10 @@ function renderCard(slot,i){
   values[1].textContent=spec.fallback===null?'Off':slot.platform==='kick'?spec.fallback:'Twitch Gaming';
   const q=slot.playback?.quality;
   const measured=playing&&slot.managed&&!failed&&slot.target&&Number.isInteger(q?.height)&&q.height>0&&q.height<=8640;
-  const fallback=measured&&q.code==='fallback'&&q.height===q.choice;
-  values[2].textContent=measured?q.height+'p'+(q.height===360?'':fallback?' · 360p unavailable':' · Target 360p'):'–';
-  values[2].title='StreamTurn prefers 360p. This row shows the resolution measured during playback.';
+  const qualityState=q?.code==='ok'&&q.height===q.choice?'Lowest':
+    Number.isInteger(q?.choice)?q.choice+'p requested':'Unverified';
+  values[2].textContent=measured?q.height+'p · '+qualityState:'–';
+  values[2].title='The first value shows the measured video height. StreamTurn selects the lowest resolution the player offers.';
   const origin={priority:'Priority list',shared:'Other list',open:'Random Discover',category:'Category',fallback:'Drops'}[slot.source];
   info.textContent=slot.error || (!spec.enabled?'Enable this slot in settings.':!ready?'Connect '+(i===2?'Kick':'Twitch')+' to start.':
     !slot.managed?(!count && spec.fallback===null?'Add a channel to get started.':data.standby?'Ready for a session.':'Restart to apply slot changes.'):

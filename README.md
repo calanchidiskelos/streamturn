@@ -79,9 +79,9 @@ In **Panel only**, StreamTurn checks the player every ten seconds. If a Kick vid
 
 ### Video quality
 
-StreamTurn prefers **360p** for each Twitch and Kick stream to reduce bandwidth and processing load. It checks again after a channel change and leaves a video already playing at 360p alone. If 360p is missing, it tries the closest lower resolution, then the lowest available if every option is higher.
+StreamTurn selects the **lowest available video resolution** separately for each Twitch and Kick stream. If the player offers 720p, 360p and 160p, it selects 160p. It skips Auto and audio-only options. It checks the menu again after a channel change, when the player switches away from the selected resolution, or after ten minutes of stable playback.
 
-**Video quality** shows the actual video height during playback. A dash means no reading is available. If a player hides its controls or changes its menu, the current quality may stay in use. The setting applies to streams managed by StreamTurn. The platform may remember your selection in Chrome.
+**Video quality** shows the measured video height first. **Lowest** means it matches the lowest option in the menu. **160p requested** means the player has yet to reach 160p. **Unverified** means StreamTurn could not confirm the lowest option. A dash means no reading is available. If a player hides its controls or changes its menu, the current quality may stay in use. The setting applies to streams managed by StreamTurn. The platform may remember your selection in Chrome.
 
 ### Twitch Gaming badges and emotes
 

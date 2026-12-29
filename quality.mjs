@@ -3,8 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 // Pick from the variants the player offers. Some channels only have the source stream.
 export function chooseHeight(heights) {
   const valid=heights.filter(n=>Number.isInteger(n) && n>=100 && n<=8640);
-  const low=valid.filter(n=>n<=360);
-  return low.length ? Math.max(...low) : valid.length ? Math.min(...valid) : null;
+  return valid.length ? Math.min(...valid) : null;
 }
 
 // Playwright runs this function in the document of a managed stream.
@@ -15,8 +14,22 @@ export function menuStep({platform,name,epoch,step,height}) {
   const stop={code:'stop'};
   if((!twitch && platform!=='kick') || !origins.includes(location.origin) ||
       location.pathname.toLowerCase().replace(/\/$/,'')!=='/'+name || performance.timeOrigin!==epoch) return stop;
-  const shown=e=>e && e.getClientRects().length && !e.disabled && !e.closest('[inert],[hidden],[aria-hidden=true],[aria-disabled=true]') &&
+  // Twitch moves its settings menu outside #root and marks the rest of the
+  // page aria-hidden. Only allow the native menu opened by this operation.
+  const rendered=e=>e && e.getClientRects().length && !e.disabled && !e.closest('[inert],[hidden],[aria-disabled=true]') &&
     e.checkVisibility?.({checkVisibilityCSS:true})!==false;
+  const root=twitch && ['quality','options','select','close'].includes(step) ?
+    document.querySelector('#root[aria-hidden="true"]') : null;
+  let portal=null;
+  if(root){
+    const visibleMenus=[...document.querySelectorAll('[role="menu"]')].filter(e=>
+      rendered(e) && !root.contains(e) && !e.closest('[aria-hidden=true]'));
+    const menu=visibleMenus[0];
+    if(visibleMenus.length!==1 || !menu.querySelector('#active-settings-menu-header') ||
+       !menu.querySelector('[data-a-target="player-settings-menu-item-quality"],[role="menuitemradio"]'))return stop;
+    portal=menu;
+  }
+  const shown=e=>rendered(e) && (!e.closest('[aria-hidden=true]') || (portal && e.closest('[aria-hidden=true]')===root));
   const all=(root,selector)=>[...root.querySelectorAll(selector)].filter(shown);
   const player=document.querySelector(twitch?'[data-a-target="video-player"]':'#injected-channel-player');
   if(!shown(player)) return stop;
@@ -41,7 +54,7 @@ export function menuStep({platform,name,epoch,step,height}) {
   const leaves=nodes=>nodes.filter(n=>!nodes.some(other=>other!==n&&n.contains(other)));
   const menus=all(document,'[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]');
   const header=twitch?document.querySelector('[role="menu"] #active-settings-menu-header'):null;
-  const roots=twitch?menus.filter(m=>m.contains(header)||m.querySelector('[data-a-target="player-settings-menu-item-quality"]')):
+  const roots=portal?[portal]:twitch?menus.filter(m=>m.contains(header)||m.querySelector('[data-a-target="player-settings-menu-item-quality"]')):
     [player,...menus.filter(m=>!player.contains(m)&&gear?.getAttribute('aria-controls')===m.id)];
   const buttons=[...new Set(roots.flatMap(root=>all(root,clickable)))];
   let items=twitch?buttons.filter(e=>e.getAttribute('data-a-target')==='player-settings-menu-item-quality'):
@@ -129,19 +142,18 @@ export async function setQuality(page,params,current,wait=delay) {
 }
 
 // Limit retries and verify the actual video height on subsequent playback checks.
-// When a fallback resolution is stable, check for 360p again after ten minutes.
+// Even at 160p the menu may offer a lower resolution. Check again after
+// ten minutes of stable playback or as soon as the player changes quality.
 export async function checkQuality(page,health,params,current,apply=setQuality) {
-  const {epoch,measured}=params;
+  const {epoch,measured,platform,name}=params;
   if(!Number.isInteger(measured)||measured<1||measured>8640||!Number.isFinite(epoch)||
-     !['twitch','kick'].includes(params.platform)||!current())return;
+     !['twitch','kick'].includes(platform)||!current())return;
   const now=Date.now();
-  if(health.quality?.epoch!==epoch)health.quality={epoch,initial:measured,attempts:0,next:0};
+  if(health.quality?.epoch!==epoch || health.quality.platform!==platform || health.quality.name!==name)
+    health.quality={epoch,platform,name,initial:measured,attempts:0,next:0};
   const q=health.quality;
-  if(measured===360) {
-    q.code='ok';q.next=0;q.attempts=0;q.height=360;
-  }else if(q.height!==360 && measured===q.height && q.retry>now){
-    q.code='fallback';q.next=q.retry;
-  }else if(!q.busy && (now>=q.next||q.code==='fallback'&&q.height!==measured)){
+  const due=q.height===measured ? now>=q.retry : now>=q.next || q.code==='ok';
+  if(!q.busy && due){
     q.busy=true;
     try {
       const result=await apply(page,params,current);
@@ -151,8 +163,8 @@ export async function checkQuality(page,health,params,current,apply=setQuality) 
       q.retry=now+600000;
       q.attempts++;
       q.next=now+(q.attempts<3?30000:300000);
-      if(q.height===measured){q.code='fallback';q.next=q.retry;q.attempts=0;}
     }finally{q.busy=false;}
   }
+  if(q.height===measured){q.code='ok';q.attempts=0;}
   return {height:measured,initial:q.initial,choice:q.height,code:q.code};
 }
