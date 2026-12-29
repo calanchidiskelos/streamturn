@@ -13,4 +13,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash install.sh --check
+      - name: StreamTurn English
+        working-directory: english
+        run: bash install.sh --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: StreamTurn Italia
+        working-directory: italia
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test ./*.test.mjs ./telegram/*.test.mjs
+          cp config.example.json config.json
+          node app.mjs check
+          node app.mjs once
